@@ -596,17 +596,32 @@ function showQ(){
 
 // ---------- Gemini ----------
 const key=()=>localStorage.getItem(LS+'key')||'';
-const MODEL='gemini-2.5-flash';
+// Google retires older models for new keys, so Recall asks which models this key may use and picks the best "flash" one.
+const PREFER=[/^gemini-3\.5-flash$/,/^gemini-3\.5-flash-lite$/,/^gemini-3[\d.]*-flash$/,/^gemini-flash-latest$/,/^gemini-[\d.]+-flash$/,/^gemini-flash-lite-latest$/,/^gemini-[\d.]+-flash-lite$/,/flash/];
+const FALLBACK=['gemini-3.5-flash','gemini-3.5-flash-lite','gemini-flash-latest','gemini-2.5-flash'];
+const badModels=new Set();
+async function modelList(){
+  let names=[]; try{ const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200',{headers:{'x-goog-api-key':key()}}); if(r.ok){ const j=await r.json(); names=(j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent')).map(m=>m.name.replace(/^models\//,'')); } }catch(_){}
+  const ranked=[]; for(const re of PREFER) for(const n of names.filter(x=>re.test(x)&&!/preview|exp|tts|image|audio|live|embed/.test(x)).sort().reverse()) if(!ranked.includes(n)) ranked.push(n);
+  return [localStorage.getItem(LS+'model')||'',...ranked,...FALLBACK].filter((n,i,a)=>n&&a.indexOf(n)===i&&!badModels.has(n)).slice(0,6);
+}
 async function gemini(parts,json){
   const body={contents:[{role:'user',parts}],generationConfig:{temperature:.4}};
   if(json) body.generationConfig.responseMimeType='application/json';
-  const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key()},body:JSON.stringify(body)});
-  const j=await r.json().catch(()=>({}));
-  if(!r.ok) throw new Error((j.error&&j.error.message)||('HTTP '+r.status));
-  const text=(((j.candidates||[])[0]||{}).content||{}).parts?.map(p=>p.text||'').join('')||'';
-  if(!json) return text.trim();
-  const m=text.match(/[\[{][\s\S]*[\]}]/); if(!m) throw new Error('empty answer');
-  return JSON.parse(m[0]);
+  let last;
+  for(const model of await modelList()){
+    const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key()},body:JSON.stringify(body)});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok){ const msg=(j.error&&j.error.message)||('HTTP '+r.status); last=new Error(msg);
+      if(r.status===404||/no longer available|not found|not supported|update your code to use/i.test(msg)){ badModels.add(model); continue; }
+      throw last; }
+    localStorage.setItem(LS+'model',model);
+    const text=(((j.candidates||[])[0]||{}).content||{}).parts?.map(p=>p.text||'').join('')||'';
+    if(!json) return text.trim();
+    const m=text.match(/[\[{][\s\S]*[\]}]/); if(!m) throw new Error('empty answer');
+    return JSON.parse(m[0]);
+  }
+  throw last||new Error('no Gemini model');
 }
 const langName=()=>lang==='lt'?'Lithuanian':'English';
 async function aiQuiz(cards){
@@ -748,8 +763,8 @@ $('#openSettings').onclick=()=>{ setSeg('#themeSeg',db.settings.theme); setSeg('
 $$('#themeSeg button').forEach(b=>b.onclick=()=>{ db.settings.theme=b.dataset.v; document.body.dataset.theme=b.dataset.v; save(); setSeg('#themeSeg',b.dataset.v); });
 $$('#langSeg button').forEach(b=>b.onclick=()=>{ lang=b.dataset.v; localStorage.setItem(LS+'lang',lang); applyLang(); setSeg('#langSeg',lang); render(); });
 $$('#remSeg button').forEach(b=>b.onclick=()=>{ db.settings.remind=b.dataset.v==='1'; save(); setSeg('#remSeg',b.dataset.v); if(db.settings.remind&&window.Notification&&Notification.permission==='default') Notification.requestPermission(); });
-$('#keySave').onclick=()=>{ localStorage.setItem(LS+'key',$('#keyInput').value.trim()); toast(t('keySaved')); };
-$('#keyTest').onclick=async()=>{ localStorage.setItem(LS+'key',$('#keyInput').value.trim()); const b=$('#keyTest'); b.disabled=true; try{ await gemini([{text:'Reply with the single word: OK'}],false); toast(t('keyOk')); }catch(e){ toast(t('genErr')+e.message); } b.disabled=false; };
+$('#keySave').onclick=()=>{ localStorage.removeItem(LS+'model'); localStorage.setItem(LS+'key',$('#keyInput').value.trim()); toast(t('keySaved')); };
+$('#keyTest').onclick=async()=>{ localStorage.removeItem(LS+'model'); badModels.clear(); localStorage.setItem(LS+'key',$('#keyInput').value.trim()); const b=$('#keyTest'); b.disabled=true; try{ await gemini([{text:'Reply with the single word: OK'}],false); toast(t('keyOk')); }catch(e){ toast(t('genErr')+e.message); } b.disabled=false; };
 $('#exportBtn').onclick=()=>{ const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([JSON.stringify(db,null,1)],{type:'application/json'})); a.download='recall-backup-'+dayKey()+'.json'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),2000); };
 $('#importBtn').onclick=()=>$('#importFile').click();
 $('#importFile').onchange=async e=>{ const f=e.target.files[0]; e.target.value=''; if(!f) return; try{ const d=JSON.parse(await f.text()); if(!d||d.v!==1||!Array.isArray(d.cards)) throw 0; db=d; save(); applyAll(); closeSheets(); toast(t('imported')); }catch(_){ toast(t('invalidFile')); } };
@@ -766,7 +781,7 @@ function applyAll(){ document.body.dataset.theme=db.settings.theme||'dark'; appl
 applyAll(); setTimeout(remind,3000);
 </script>
 <!-- update-check -->
-<script>window.UPDATE_CHECK = { repo: 'SantaNarko/recall', version: '1.0.0', name: 'Recall', file: 'Recall.html' };</script>
+<script>window.UPDATE_CHECK = { repo: 'SantaNarko/recall', version: '1.0.1', name: 'Recall', file: 'Recall.html' };</script>
 <script>
 /* Update check for SantaNarko's web apps (one file, no libraries).
    Usage, before the end of the body: set window.UPDATE_CHECK = { repo, version, name, file }
