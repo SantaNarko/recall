@@ -20,7 +20,7 @@ Get the newest version from **[Releases](https://github.com/SantaNarko/recall/re
 | iPhone | `Recall.ipa` (sideload with AltStore or Sideloadly) |
 | Any browser | `Recall.html` – just open it |
 
-Windows SmartScreen: **More info → Run anyway**. Mac, first launch: right-click the app → **Open**.
+The Windows installer is [Nova Setup](https://github.com/SantaNarko/nova-setup). It needs no administrator rights, and Recall appears in **Settings → Apps** with an uninstaller. Windows SmartScreen: **More info → Run anyway** (see the [code signing policy](CODE_SIGNING.md)). Mac, first launch: right-click the app → **Open**.
 
 ## Features
 
