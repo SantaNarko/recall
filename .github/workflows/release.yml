@@ -17,7 +17,7 @@ permissions:
 env:
   TAG: ${{ inputs.tag }}
   APP_NAME: "Recall"
-  APP_ID: com.santanarko.recall
+  APP_ID: com.vakajank.recall
   APP_FILE: "Recall"
 
 jobs:
@@ -89,7 +89,7 @@ jobs:
               name: "recall", productName: "Recall", version: v, main: "main.js",
               author: "Vakaris Jonas Jankauskas", description: "Recall — study helper",
               build: {
-                appId: "com.santanarko.recall", productName: "Recall",
+                appId: "com.vakajank.recall", productName: "Recall",
                 icon: "icon.png",
                 files: ["main.js", "web/**/*", "icon.png", "package.json"],
                 win: { target: [{ target: "dir", arch: ["x64"] }, { target: "portable", arch: ["x64"] }] },
@@ -104,7 +104,7 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
       - name: Make the installer (Nova Setup)
         if: runner.os == 'Windows'
-        uses: SantaNarko/nova-setup@main
+        uses: Vakajank-cy/nova-setup@main
         with:
           name: Recall
           version: ${{ env.V }}
@@ -121,7 +121,7 @@ jobs:
           data: "%APPDATA%\\Recall"
       - name: Sign the Windows files (when SignPath is set up)
         if: runner.os == 'Windows' && vars.SIGNPATH_ORGANIZATION_ID != ''
-        uses: SantaNarko/nova-setup/sign@main
+        uses: Vakajank-cy/nova-setup/sign@main
         with:
           files: _desk/dist/*.exe
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
